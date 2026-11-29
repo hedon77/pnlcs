@@ -131,6 +131,7 @@ nav:
       - Tools: mcp/tools.md
   - Developer:
     - Add-on executor: developer/addon-executor.md
+    - Panelica service plans: developer/panelica-service-plans.md
       - Overview: developer/index.md
       - Writing a Module: developer/modules.md
       - Hooks: developer/hooks.md

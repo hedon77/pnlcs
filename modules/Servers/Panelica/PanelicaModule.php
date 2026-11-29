@@ -6,6 +6,7 @@ use App\Enums\ServiceStatus;
 use App\Models\Server;
 use App\Models\Service;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Modules\Servers\AbstractServerModule;
@@ -391,6 +392,218 @@ class PanelicaModule extends AbstractServerModule implements \App\Contracts\Host
         return $planId;
     }
 
+    public function servicePlansEnabled(): bool
+    {
+        return (bool) config('panelica.service_plans_enabled', false);
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return array{basic: array<string, mixed>, advanced: array<string, mixed>}|null
+     */
+    public function basePlanSpec(array $config): ?array
+    {
+        return $this->managedPlanSpec($config);
+    }
+
+    /**
+     * @return array{basic: array<string, mixed>, advanced: array<string, mixed>}|null
+     */
+    public function targetPlanSpec(Service $service): ?array
+    {
+        $base = $this->managedPlanSpec($this->productConfigFor($service));
+
+        if (! $base) {
+            return null;
+        }
+
+        $target = app(PanelicaPlanResolver::class)->resolve($service, $base);
+
+        if ($target['warnings'] !== []) {
+            Log::warning('PanelicaPlan: target plan has unsupported add-ons', [
+                'service_id' => $service->id,
+                'warnings' => $target['warnings'],
+            ]);
+        }
+
+        return ['basic' => $target['basic'], 'advanced' => $target['advanced']];
+    }
+
+    /**
+     * Create or synchronize the service-specific plan. The shared product plan
+     * is never changed. Returns null when the panel refuses the plan or when a
+     * lower target would fall below current usage.
+     */
+    public function ensureServicePlan(Service $service, ?array $baseSpec = null): ?string
+    {
+        if (! $this->servicePlansEnabled()) {
+            return null;
+        }
+
+        $server = $this->getServer($service);
+        if (! $server) {
+            return null;
+        }
+
+        $baseSpec ??= $this->managedPlanSpec($this->productConfigFor($service));
+        if (! $baseSpec) {
+            return null;
+        }
+
+        try {
+            return Cache::lock('panelica:service-plan:'.$service->id, 30)->block(15, function () use ($service, $server, $baseSpec): ?string {
+                $target = app(PanelicaPlanResolver::class)->resolve($service, $baseSpec);
+
+                if ($target['warnings'] !== []) {
+                    Log::warning('PanelicaPlan: unsupported add-on skipped', [
+                        'service_id' => $service->id,
+                        'warnings' => $target['warnings'],
+                    ]);
+                }
+
+                $usageProblems = $this->targetPlanProblems($service, $target);
+                if ($usageProblems !== []) {
+                    Log::warning('PanelicaPlan: target plan would fall below usage', [
+                        'service_id' => $service->id,
+                        'problems' => $usageProblems,
+                    ]);
+
+                    return null;
+                }
+
+                $name = 'pnlcs-s'.$service->id;
+                $planId = $this->ensureNamedPlan($server, $name, $target);
+
+                if (! $planId) {
+                    return null;
+                }
+
+                $this->setModuleData($service, ['panelica_service_plan_id' => $planId]);
+
+                return $planId;
+            });
+        } catch (\Throwable $e) {
+            Log::error('PanelicaPlan: service plan lock failed', ['service' => $service->id, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Assign an already prepared service plan to the account. Used by the
+     * explicit migration command; normal add-on execution goes through
+     * ensureServicePlan() and then the module's own lifecycle.
+     */
+    public function assignServicePlan(Service $service, string $planId): array
+    {
+        $server = $this->getServer($service);
+        $userId = $this->getModuleData($service)['panelica_user_id'] ?? null;
+
+        if (! $server || ! $userId || $planId === '') {
+            return $this->buildResult(false, 'Panelica account or service plan is missing.');
+        }
+
+        $resp = $this->patch($server, "/v1/accounts/{$userId}", ['plan_id' => $planId]);
+
+        if (! $resp->successful()) {
+            return $this->buildResult(false, 'Could not assign the service plan: '.$this->apiMessage($resp, 'panelica rejected the plan'));
+        }
+
+        $this->setModuleData($service, ['panelica_service_plan_id' => $planId]);
+
+        return $this->buildResult(true, 'Service plan assigned.', ['plan_id' => $planId]);
+    }
+
+    /**
+     * @param  array{basic: array<string, mixed>, advanced: array<string, mixed>}  $target
+     * @return array<int, string>
+     */
+    private function targetPlanProblems(Service $service, array $target): array
+    {
+        if (empty($this->getModuleData($service)['panelica_user_id'])) {
+            return [];
+        }
+
+        $usage = $this->liveUsage($service);
+
+        if (! ($usage['available'] ?? false)) {
+            return ['usage unavailable; refusing to change limits without verification'];
+        }
+
+        $problems = [];
+        $basic = $target['basic'];
+        $advanced = $target['advanced'];
+
+        $check = function (string $label, int $used, mixed $limit) use (&$problems): void {
+            if (! is_numeric($limit)) {
+                return;
+            }
+
+            $limit = (int) $limit;
+            if ($limit >= 0 && $used > $limit) {
+                $problems[] = $label.': used '.$used.' > target '.$limit;
+            }
+        };
+
+        $check('disk', (int) data_get($usage, 'disk.used_mb', 0), $basic['disk_quota_mb'] ?? null);
+        $check('bandwidth', (int) data_get($usage, 'bandwidth.used_mb', 0), $basic['monthly_bandwidth_mb'] ?? null);
+        $check('emails', (int) data_get($usage, 'counts.emails', 0), $basic['max_email_accounts'] ?? null);
+        $check('databases', (int) data_get($usage, 'counts.databases', 0), $basic['max_databases'] ?? null);
+        $check('ftp', (int) data_get($usage, 'counts.ftp', 0), $basic['max_ftp_accounts'] ?? null);
+        $check('domains', (int) data_get($usage, 'counts.domains', 0), $basic['max_domains'] ?? null);
+        $check('subdomains', count($this->subdomains($service)), $basic['max_subdomains'] ?? null);
+        $check('containers', count($this->containers($service)), $advanced['max_containers'] ?? null);
+        $check('memory', (int) data_get($usage, 'ram.used_mb', 0), $advanced['memory_limit_mb'] ?? null);
+        $check('cpu', (int) data_get($usage, 'cpu.percent', 0), $advanced['cpu_limit_percent'] ?? null);
+
+        return $problems;
+    }
+
+    /**
+     * Create or update a named plan. Caller holds the per-service lock.
+     *
+     * @param  array{basic: array<string, mixed>, advanced: array<string, mixed>}  $spec
+     */
+    private function ensureNamedPlan(Server $server, string $name, array $spec): ?string
+    {
+        $planId = $this->findPlanByName($server, $name);
+
+        if (! $planId) {
+            $resp = $this->post($server, '/v1/plans', array_merge($spec['basic'], [
+                'name' => $name,
+                'slug' => $name,
+            ]));
+
+            if (! $resp->successful()) {
+                Log::error('PanelicaPlan: named plan create failed', ['plan' => $name, 'body' => $resp->body()]);
+
+                return null;
+            }
+
+            $planId = (string) ($resp->json('data.id') ?? $resp->json('id') ?? '') ?: null;
+        } else {
+            $sync = $this->patch($server, "/v1/plans/{$planId}", $spec['basic']);
+            if (! $sync->successful()) {
+                Log::error('PanelicaPlan: named plan basic sync failed', ['plan' => $planId, 'body' => $sync->body()]);
+
+                return null;
+            }
+        }
+
+        if (! $planId) {
+            return null;
+        }
+
+        $advanced = $this->patch($server, "/v1/plans/{$planId}", $spec['advanced']);
+        if (! $advanced->successful()) {
+            Log::error('PanelicaPlan: named plan advanced sync failed', ['plan' => $planId, 'body' => $advanced->body()]);
+
+            return null;
+        }
+
+        return $planId;
+    }
+
     /**
      * The product's module config, however it happens to be stored.
      *
@@ -519,7 +732,9 @@ class PanelicaModule extends AbstractServerModule implements \App\Contracts\Host
         // config (cpu/ram/inode/iops/...) and use it — full Panelica parity.
         $spec = $this->managedPlanSpec($config);
         if ($spec) {
-            $managed = $this->ensureManagedPlan($server, $service, $spec);
+            $managed = $this->servicePlansEnabled()
+                ? $this->ensureServicePlan($service, $spec)
+                : $this->ensureManagedPlan($server, $service, $spec);
 
             // A managed product is sold on the resources in its plan. Opening
             // the account on whatever plan the product happens to name - or on
@@ -915,7 +1130,9 @@ class PanelicaModule extends AbstractServerModule implements \App\Contracts\Host
         $spec = $this->managedPlanSpec((array) $config);
         if ($spec) {
             $productId = isset($newPackage['id']) ? (int) $newPackage['id'] : 0;
-            $newPlanId = $productId > 0 ? $this->ensureManagedPlan($server, $service, $spec, $productId) : null;
+            $newPlanId = $this->servicePlansEnabled()
+                ? $this->ensureServicePlan($service, $spec)
+                : ($productId > 0 ? $this->ensureManagedPlan($server, $service, $spec, $productId) : null);
 
             if (! $newPlanId) {
                 return $this->buildResult(false, 'Managed plan of the new product could not be prepared on the panel.');
