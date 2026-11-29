@@ -50,9 +50,11 @@ operations for:
 - `hosting.memory` — MB
 - `hosting.cpu` — percent
 
-Cancelled/terminated/pending/draft add-ons and add-ons without a technical
-snapshot are ignored. Unsupported operations and units produce warnings and do
-not change the target.
+Cancelled add-ons whose apply is still technically present remain in the target
+until their removal completes. Other cancelled/terminated/pending/draft add-ons
+are ignored. Add-ons without a technical snapshot are ignored. An unsupported
+active add-on produces an error and blocks the plan write rather than silently
+being left out.
 
 ## Safety
 
@@ -62,7 +64,8 @@ not change the target.
 - recalculates the target from PNLCS data, never from the current remote plan,
 - compares the target with live usage for existing accounts,
 - refuses to lower a limit below current usage,
-- refuses to proceed when usage cannot be verified,
+- refuses to proceed when required usage data cannot be verified,
+- refuses to proceed when an active add-on cannot be resolved,
 - creates or patches only the service plan,
 - stores the plan id in `module_data.panelica_service_plan_id`.
 

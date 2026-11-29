@@ -96,3 +96,31 @@ it('does not turn an unlimited base field into a finite one', function () {
     expect($target['basic']['disk_quota_mb'])->toBe(-1)
         ->and($target['applied'][0]['skipped'])->toBe('unlimited');
 });
+
+it('keeps a cancelled add-on in the target until its technical removal completes', function () {
+    $service = panelicaResolverService();
+    $addon = panelicaResolverAddon($service, ['parameter' => 'hosting.disk_quota', 'value' => '5', 'unit' => 'GB']);
+    $addon->update(['status' => 'cancelled', 'fulfillment_status' => 'completed']);
+
+    $target = app(PanelicaPlanResolver::class)->resolve($service, panelicaResolverBase());
+
+    expect($target['basic']['disk_quota_mb'])->toBe(5120 + 5 * 1024);
+
+    $addon->update(['fulfillment_status' => 'cancelled']);
+
+    expect(app(PanelicaPlanResolver::class)->resolve($service, panelicaResolverBase())['basic']['disk_quota_mb'])
+        ->toBe(5120);
+});
+
+it('rejects an overflowed target', function () {
+    $service = panelicaResolverService();
+    panelicaResolverAddon($service, ['parameter' => 'hosting.disk_quota', 'value' => '2000000000', 'unit' => 'MB']);
+
+    $base = panelicaResolverBase();
+    $base['basic']['disk_quota_mb'] = 2_000_000_000;
+
+    $target = app(PanelicaPlanResolver::class)->resolve($service, $base);
+
+    expect($target['warnings'])->not->toBeEmpty()
+        ->and($target['basic']['disk_quota_mb'])->toBe(2_000_000_000);
+});

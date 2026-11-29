@@ -39,7 +39,12 @@ class PanelicaPlanResolver
 
         $addons = ServiceAddon::query()
             ->where('service_id', $service->id)
-            ->whereIn('status', ['active', 'suspended'])
+            ->where(function ($query): void {
+                $query->whereIn('status', ['active', 'suspended'])
+                    ->orWhere(fn ($cancelled) => $cancelled
+                        ->where('status', 'cancelled')
+                        ->where('fulfillment_status', 'completed'));
+            })
             ->orderBy('id')
             ->get();
 
@@ -92,6 +97,12 @@ class PanelicaPlanResolver
                 continue;
             }
 
+            if ((int) $current > 2_000_000_000 - (int) $value) {
+                $target['warnings'][] = 'addon '.$addon->id.': target overflow';
+
+                continue;
+            }
+
             $target[$section][$field] = (int) $current + (int) $value;
             $target['applied'][] = [
                 'addon_id' => $addon->id,
@@ -110,6 +121,11 @@ class PanelicaPlanResolver
         }
 
         $value = (float) $value;
+
+        if (! is_finite($value) || $value > 2_000_000_000) {
+            return null;
+        }
+
         $unit = strtoupper(trim((string) ($unit ?? '')));
 
         if (! $expected) {

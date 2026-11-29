@@ -164,7 +164,7 @@ it('refuses a lower target when current usage would exceed it', function () {
             return Http::response(['data' => []], 200);
         }
         if (str_contains($url, '/v1/accounts/acct-1/resource-usage')) {
-            return Http::response(['data' => ['available' => false]], 200);
+            return Http::response(['data' => ['available' => true, 'cpu_usage_percent' => 0, 'memory_usage_mb' => 0, 'memory_limit_mb' => 1024]], 200);
         }
         if ($request->method() === 'GET' && str_ends_with($url, '/v1/plans')) {
             return Http::response(['data' => []], 200);
@@ -204,7 +204,7 @@ it('keeps add-ons when changing to a new managed package', function () {
             return Http::response(['data' => []], 200);
         }
         if (str_contains($url, '/v1/accounts/acct-1/resource-usage')) {
-            return Http::response(['data' => ['available' => false]], 200);
+            return Http::response(['data' => ['available' => true, 'cpu_usage_percent' => 0, 'memory_usage_mb' => 0, 'memory_limit_mb' => 1024]], 200);
         }
         if ($request->method() === 'GET' && str_ends_with($url, '/v1/plans')) {
             return Http::response(['data' => []], 200);
@@ -290,4 +290,46 @@ it('provisions a new account on its own service plan when enabled', function () 
         ->and($planName)->toBe('pnlcs-s'.$service->id)
         ->and($accountPlan)->toBe('plan-service')
         ->and(data_get($service->fresh()->module_data, 'panelica_service_plan_id'))->toBe('plan-service');
+});
+
+it('does not write a plan when an active add-on cannot be resolved', function () {
+    $server = pspServer();
+    $product = pspProduct();
+    $service = pspService($server, $product);
+    pspAddon($service, 'hosting.unknown_parameter', '5');
+    Http::fake();
+
+    expect(app(PanelicaModule::class)->ensureServicePlan($service))->toBeNull();
+    Http::assertNothingSent();
+});
+
+it('refuses to change limits when usage data is missing', function () {
+    $server = pspServer();
+    $product = pspProduct();
+    $service = pspService($server, $product, 'active', ['panelica_user_id' => 'acct-1']);
+    $planPosted = false;
+
+    Http::fake(function (Request $request) use (&$planPosted) {
+        $url = $request->url();
+
+        if (str_contains($url, '/v1/accounts/acct-1/disk-usage')) {
+            return Http::response(['message' => 'down'], 500);
+        }
+        if (str_contains($url, '/v1/accounts/acct-1/stats')) {
+            return Http::response(['data' => []], 200);
+        }
+        if ($request->method() === 'POST' && str_ends_with($url, '/v1/plans')) {
+            $planPosted = true;
+        }
+
+        return Http::response(['data' => []], 200);
+    });
+
+    expect(app(PanelicaModule::class)->ensureServicePlan($service))->toBeNull()
+        ->and($planPosted)->toBeFalse();
+});
+
+it('requires an explicit service for migration apply', function () {
+    $this->artisan('pnlcs:panelica-service-plans:migrate', ['--apply' => true])
+        ->assertFailed();
 });

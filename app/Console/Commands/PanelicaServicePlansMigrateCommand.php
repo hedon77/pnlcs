@@ -23,8 +23,21 @@ class PanelicaServicePlansMigrateCommand extends Command
             $query->whereKey((int) $id);
         }
 
-        $services = $query->orderBy('id')->get();
         $apply = (bool) $this->option('apply');
+
+        if ($apply && ! $this->option('service')) {
+            $this->error('--apply requires --service=<id>; a bulk migration is deliberately not available.');
+
+            return self::FAILURE;
+        }
+
+        if ($apply && ! config('panelica.service_plans_enabled', false)) {
+            $this->error('PANELICA_SERVICE_PLANS_ENABLED is off.');
+
+            return self::FAILURE;
+        }
+
+        $services = $query->orderBy('id')->get();
         $rows = [];
         $errors = 0;
 
@@ -37,7 +50,8 @@ class PanelicaServicePlansMigrateCommand extends Command
 
             $current = data_get($service->module_data, 'panelica_service_plan_id') ?: '-';
             $targetName = 'pnlcs-s'.$service->id;
-            $status = 'ready';
+            $warnings = $target['warnings'] ?? [];
+            $status = $warnings === [] ? 'ready' : 'warning';
 
             if ($apply) {
                 $planId = $panelica->ensureServicePlan($service);
@@ -68,6 +82,7 @@ class PanelicaServicePlansMigrateCommand extends Command
                 $target['basic']['max_databases'] ?? '-',
                 $target['basic']['max_ftp_accounts'] ?? '-',
                 $status,
+                implode('; ', $warnings),
             ];
         }
 
@@ -78,7 +93,7 @@ class PanelicaServicePlansMigrateCommand extends Command
         }
 
         $this->table(
-            ['Service', 'Product', 'Current plan', 'Target plan', 'Active add-ons', 'Disk MB', 'Mailboxes', 'DB', 'FTP', 'Result'],
+            ['Service', 'Product', 'Current plan', 'Target plan', 'Active add-ons', 'Disk MB', 'Mailboxes', 'DB', 'FTP', 'Result', 'Warnings'],
             $rows
         );
 

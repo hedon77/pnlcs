@@ -426,7 +426,11 @@ class PanelicaModule extends AbstractServerModule implements \App\Contracts\Host
             ]);
         }
 
-        return ['basic' => $target['basic'], 'advanced' => $target['advanced']];
+        return [
+            'basic' => $target['basic'],
+            'advanced' => $target['advanced'],
+            'warnings' => $target['warnings'],
+        ];
     }
 
     /**
@@ -451,14 +455,16 @@ class PanelicaModule extends AbstractServerModule implements \App\Contracts\Host
         }
 
         try {
-            return Cache::lock('panelica:service-plan:'.$service->id, 30)->block(15, function () use ($service, $server, $baseSpec): ?string {
+            return Cache::lock('panelica:service-plan:'.$service->id, 120)->block(30, function () use ($service, $server, $baseSpec): ?string {
                 $target = app(PanelicaPlanResolver::class)->resolve($service, $baseSpec);
 
                 if ($target['warnings'] !== []) {
-                    Log::warning('PanelicaPlan: unsupported add-on skipped', [
+                    Log::warning('PanelicaPlan: unsupported add-on blocks the target plan', [
                         'service_id' => $service->id,
                         'warnings' => $target['warnings'],
                     ]);
+
+                    return null;
                 }
 
                 $usageProblems = $this->targetPlanProblems($service, $target);
@@ -533,6 +539,27 @@ class PanelicaModule extends AbstractServerModule implements \App\Contracts\Host
         $problems = [];
         $basic = $target['basic'];
         $advanced = $target['advanced'];
+
+        $hasLimit = fn (mixed $value): bool => is_numeric($value) && (int) $value >= 0;
+
+        if ($hasLimit($basic['disk_quota_mb'] ?? null) && ! is_array($usage['disk'] ?? null)) {
+            $problems[] = 'disk usage unavailable';
+        }
+
+        if ($hasLimit($basic['monthly_bandwidth_mb'] ?? null) && ! is_array($usage['bandwidth'] ?? null)) {
+            $problems[] = 'bandwidth usage unavailable';
+        }
+
+        if ((collect(['max_email_accounts', 'max_databases', 'max_ftp_accounts', 'max_domains'])
+            ->contains(fn (string $field): bool => $hasLimit($basic[$field] ?? null)))
+            && ! is_array($usage['counts'] ?? null)) {
+            $problems[] = 'account counts unavailable';
+        }
+
+        if (($hasLimit($advanced['memory_limit_mb'] ?? null) && ! is_array($usage['ram'] ?? null))
+            || ($hasLimit($advanced['cpu_limit_percent'] ?? null) && ! is_array($usage['cpu'] ?? null))) {
+            $problems[] = 'cpu/ram usage unavailable';
+        }
 
         $check = function (string $label, int $used, mixed $limit) use (&$problems): void {
             if (! is_numeric($limit)) {
