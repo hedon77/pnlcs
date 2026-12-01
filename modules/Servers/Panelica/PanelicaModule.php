@@ -3,6 +3,7 @@
 namespace Modules\Servers\Panelica;
 
 use App\Contracts\HostsAccountDomains;
+use App\Contracts\ModuleConfigProviderInterface;
 use App\Contracts\ServiceAddonModuleInterface;
 use App\Enums\ServiceStatus;
 use App\Models\DockerAppCredential;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Modules\Servers\AbstractServerModule;
 
-class PanelicaModule extends AbstractServerModule implements HostsAccountDomains, ServiceAddonModuleInterface
+class PanelicaModule extends AbstractServerModule implements HostsAccountDomains, ServiceAddonModuleInterface, ModuleConfigProviderInterface
 {
     /**
      * Seconds to wait for the panel to accept a connection. A customer's page
@@ -106,6 +107,32 @@ class PanelicaModule extends AbstractServerModule implements HostsAccountDomains
         // Credentials are entered through the standard server fields:
         //   Port -> 8443, Password -> API Key (pk_live_...), Access Hash -> API Secret (sk_live_...).
         return [];
+    }
+
+    /**
+     * Platform schema: the TLS switch the server form used to hardcode.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function configSchema(string $scope): array
+    {
+        if (strtolower(trim($scope)) !== 'server') {
+            return [];
+        }
+
+        return [
+            ['name' => 'verify_tls', 'label' => __('admin.servers.verify_tls'), 'type' => 'bool'],
+        ];
+    }
+
+    /**
+     * Panelica keeps its credentials in the standard server columns.
+     *
+     * @return array<string, mixed>
+     */
+    public function credentialRequirement(): array
+    {
+        return ['kind' => 'none', 'required' => false, 'fields' => []];
     }
 
     // -------------------------------------------------------------------------

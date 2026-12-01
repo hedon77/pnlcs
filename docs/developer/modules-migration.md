@@ -13,7 +13,8 @@ writing:
 |---|---|---|---|
 | mailadmin | manifest | platform | the first consumer: server + product schemas |
 | proxmox | core | platform | server settings migrated; product card still legacy |
-| panelica, cpanel, plesk, directadmin, hestiacp, aapanel, vultr, custom, panelicalicense | core | legacy | their surface is the standard credential fields |
+| panelica | core | platform | server TLS switch migrated; product card still legacy |
+| cpanel, plesk, directadmin, hestiacp, aapanel, vultr, custom, panelicalicense | core | legacy | their surface is the standard credential fields |
 | gateways, registrars, ssl | core | legacy | separate scopes, later waves |
 
 `getConfigFields()` on several built-ins lists fields the server form never
@@ -29,7 +30,7 @@ so it is deliberately not done.
 | W0 | mailadmin | new module, platform from day one |
 | W1 | custom, aapanel, plesk, directadmin, hestiacp, cpanel, vultr | standard fields; no schema needed unless a module-specific setting appears |
 | W2 | proxmox | server settings migrated (done); product card next |
-| W3 | panelica | server TLS and the product card, bounded to configuration only |
+| W3 | panelica | server TLS migrated (done); the product card next |
 | W4 | gateways | `gateway` scope, full payment parity before cutover |
 | W5 | registrars, ssl | `registrar` / `ssl` scope |
 | W6 | addons, widgets, reports | addon settings and capabilities |
