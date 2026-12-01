@@ -147,10 +147,10 @@
                     <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="settings[verify_tls]" value="1" disabled> {{ __('admin.servers.verify_tls') }}</label>
                 </div>
                 @foreach($serverTypes as $typeKey => $typeLabel)
-                    @php
+                    <?php
                         $moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey);
                         $moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey);
-                    @endphp
+                    ?>
                     @if($moduleFields !== [] || $moduleDescriptor !== [])
                         <div data-module-fields="{{ $typeKey }}" style="display:none;margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
                             <label class="form-label" style="font-weight:700;">{{ $typeLabel }}</label>
@@ -231,10 +231,10 @@
                     <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="settings[verify_tls]" value="1" id="edit-pnl-verify-tls" disabled> {{ __('admin.servers.verify_tls') }}</label>
                 </div>
                 @foreach($serverTypes as $typeKey => $typeLabel)
-                    @php
+                    <?php
                         $moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey);
                         $moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey);
-                    @endphp
+                    ?>
                     @if($moduleFields !== [] || $moduleDescriptor !== [])
                         <div data-module-fields="{{ $typeKey }}" style="display:none;margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
                             <label class="form-label" style="font-weight:700;">{{ $typeLabel }}</label>
