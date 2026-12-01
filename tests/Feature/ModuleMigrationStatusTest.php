@@ -12,7 +12,6 @@ final class ModuleMigrationStatusTest extends TestCase
     {
         $this->artisan('module:migration-status')
             ->expectsOutputToContain('proxmox')
-            ->expectsOutputToContain('mailadmin')
             ->expectsOutputToContain('platform')
             ->assertSuccessful();
     }

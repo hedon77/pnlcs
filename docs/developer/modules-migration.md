@@ -11,7 +11,7 @@ writing:
 
 | Module | Source | Config | Notes |
 |---|---|---|---|
-| mailadmin | manifest | platform | the first consumer: server + product schemas |
+| a private consumer module (not in this repository) | manifest | platform | server + product schemas |
 | proxmox | core | platform | server settings migrated; product card still legacy |
 | panelica | core | platform | server TLS switch migrated; product card still legacy |
 | cpanel, plesk, directadmin, hestiacp, aapanel, vultr, custom, panelicalicense | core | legacy | their surface is the standard credential fields |
@@ -27,7 +27,7 @@ so it is deliberately not done.
 
 | Wave | Modules | Change |
 |---|---|---|
-| W0 | mailadmin | new module, platform from day one |
+| W0 | a private consumer module (not in this repository) | platform from day one |
 | W1 | custom, aapanel, plesk, directadmin, hestiacp, cpanel, vultr | standard fields; no schema needed unless a module-specific setting appears |
 | W2 | proxmox | server settings migrated (done); product card next |
 | W3 | panelica | server TLS migrated (done); the product card next |
