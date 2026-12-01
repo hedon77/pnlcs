@@ -129,10 +129,8 @@
                     <div class="form-group"><label class="form-label">{{ __('admin.servers.max_accounts') }}</label><input type="number" name="max_accounts" value="500" min="0" class="form-control"></div>
                 </div>
                 @foreach($serverTypes as $typeKey => $typeLabel)
-                    <?php
-                        $moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey);
-                        $moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey);
-                    ?>
+                    @php($moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey))
+                    @php($moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey))
                     @if($moduleFields !== [] || $moduleDescriptor !== [])
                         <div data-module-fields="{{ $typeKey }}" style="display:none;margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
                             <label class="form-label" style="font-weight:700;">{{ $typeLabel }}</label>
@@ -195,10 +193,8 @@
                     <div class="form-group"><label class="form-label">{{ __('admin.servers.max_accounts') }}</label><input type="number" id="edit-max-accounts" name="max_accounts" min="0" class="form-control"></div>
                 </div>
                 @foreach($serverTypes as $typeKey => $typeLabel)
-                    <?php
-                        $moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey);
-                        $moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey);
-                    ?>
+                    @php($moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey))
+                    @php($moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey))
                     @if($moduleFields !== [] || $moduleDescriptor !== [])
                         <div data-module-fields="{{ $typeKey }}" style="display:none;margin-top:15px;padding-top:15px;border-top:1px solid #eee;">
                             <label class="form-label" style="font-weight:700;">{{ $typeLabel }}</label>

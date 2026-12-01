@@ -26,8 +26,7 @@ final class ModuleResult
         public readonly ?int $retryAfter = null,
         public readonly ?string $errorCode = null,
         public readonly array $diagnostics = [],
-    ) {
-    }
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data

@@ -1689,7 +1689,7 @@ class ConfigController extends Controller
 
         $moduleConfig = app(ModuleConfigService::class);
         if ($moduleConfig->serverFields($type) !== []) {
-            $existingSettings = is_array($existing?->settings) ? $existing->settings : [];
+            $existingSettings = $existing !== null ? (array) $existing->settings : [];
 
             return $moduleConfig->extractServerSettings(
                 $type,

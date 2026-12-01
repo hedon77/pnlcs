@@ -116,10 +116,10 @@ final class ModuleCredential
      */
     public static function secretKeys(array $descriptor): array
     {
-        return array_values(array_map(
+        return array_map(
             static fn (array $field): string => (string) $field['key'],
             $descriptor['fields'] ?? [],
-        ));
+        );
     }
 
     /**

@@ -38,11 +38,7 @@ final class ModuleConfigSchema
 
     private const BOOL_TYPES = ['bool', 'boolean'];
 
-    private const INT_TYPES = ['int', 'integer', 'bytes'];
-
-    public function __construct(private readonly ?ValidationFactory $validator = null)
-    {
-    }
+    public function __construct(private readonly ?ValidationFactory $validator = null) {}
 
     /**
      * Validate the declaration and return a normalised field list.

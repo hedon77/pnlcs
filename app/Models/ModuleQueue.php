@@ -3,7 +3,18 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property-read Service|null $service
+ * @property array<string, mixed>|null $payload
+ * @property Carbon|null $next_attempt_at
+ * @property Carbon|null $locked_until
+ * @property string|null $error_code
+ * @property string $status
+ * @property int $attempts
+ * @property int $max_attempts
+ */
 class ModuleQueue extends Model
 {
     protected $table = 'module_queue';
@@ -17,10 +28,10 @@ class ModuleQueue extends Model
     protected function casts(): array
     {
         return [
-            'payload'         => 'array',
+            'payload' => 'array',
             'next_attempt_at' => 'datetime',
-            'completed_at'    => 'datetime',
-            'locked_until'    => 'datetime',
+            'completed_at' => 'datetime',
+            'locked_until' => 'datetime',
         ];
     }
 

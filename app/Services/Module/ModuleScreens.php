@@ -132,7 +132,7 @@ final class ModuleScreens
     {
         if ($this->module instanceof ModuleCapabilitiesInterface) {
             try {
-                return array_values(array_map('strval', $this->module->capabilities()));
+                return array_map('strval', $this->module->capabilities());
             } catch (\Throwable) {
                 return [];
             }

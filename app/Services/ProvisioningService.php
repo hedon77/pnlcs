@@ -381,6 +381,9 @@ class ProvisioningService
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
     private function enqueueRetry(Service $service, string $action, string $error, array $payload = [], ?bool $retryable = null, ?int $retryAfter = null): void
     {
         run_hook('ModuleActionFailed', ['service' => $service, 'action' => $action, 'error' => $error]);

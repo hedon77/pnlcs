@@ -19,7 +19,7 @@ use Tests\TestCase;
  * A fictional module used to exercise the platform contracts. It is not part of
  * the application; the registry only learns about it inside these tests.
  */
-final class AcmeCloudTestModule implements ServerModuleInterface, ModuleConfigProviderInterface
+final class AcmeCloudTestModule implements ModuleConfigProviderInterface, ServerModuleInterface
 {
     public function create(Service $service): array
     {

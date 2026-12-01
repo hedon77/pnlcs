@@ -23,8 +23,7 @@ final class ModuleConfigService
         private readonly ModuleRegistry $registry,
         private readonly ModuleCredentialStore $store,
         private readonly ModuleConfigSchema $schema,
-    ) {
-    }
+    ) {}
 
     /**
      * @return list<array<string, mixed>>
@@ -160,7 +159,7 @@ final class ModuleConfigService
         $fields = $this->serverFields($type);
 
         if ($fields !== []) {
-            $existingSettings = is_array($existing?->settings) ? $existing->settings : [];
+            $existingSettings = $existing !== null ? (array) $existing->settings : [];
             $error = $this->schema->validate($fields, $input, 'settings', $existingSettings);
             if ($error !== null) {
                 $errors['settings'] = $error;
@@ -169,8 +168,8 @@ final class ModuleConfigService
 
         $module = $this->registry->getServerModule($type);
         if ($module instanceof ModuleValidationInterface) {
-            $posted = is_array($input['settings'] ?? null) ? $input['settings'] : [];
-            $existingSettings = is_array($existing?->settings) ? $existing->settings : [];
+            $posted = (array) ($input['settings'] ?? []);
+            $existingSettings = $existing !== null ? (array) $existing->settings : [];
             $extra = $module->validateConfig('server', $posted, $existingSettings);
             if ($extra !== []) {
                 $errors['settings'] = (string) reset($extra);
@@ -243,6 +242,7 @@ final class ModuleConfigService
     }
 
     /**
+     * @param  array<string, mixed>  $field
      * @param  array<string, mixed>  $input
      */
     private function credentialPresent(array $field, string $type, array $input, ?Server $existing): bool

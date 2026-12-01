@@ -15,7 +15,7 @@ use App\Models\Service;
 use App\Services\Module\ModuleRegistry;
 use Tests\TestCase;
 
-final class AcmeProductTestModule implements ServerModuleInterface, ModuleConfigProviderInterface
+final class AcmeProductTestModule implements ModuleConfigProviderInterface, ServerModuleInterface
 {
     public function create(Service $service): array
     {

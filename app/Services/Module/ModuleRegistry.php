@@ -307,7 +307,7 @@ class ModuleRegistry
         }
 
         try {
-            $fields = (new ModuleConfigSchema())->normalize($module->configSchema($scope->value), $scope);
+            $fields = (new ModuleConfigSchema)->normalize($module->configSchema($scope->value), $scope);
         } catch (\Throwable $exception) {
             Log::warning('Module config schema is invalid', [
                 'module' => self::key($name),
@@ -351,7 +351,7 @@ class ModuleRegistry
             $descriptor = ModuleCredential::normalize($module->credentialRequirement());
             // "none" means the module declares no platform credential and the
             // legacy map still applies; an empty array is that signal.
-            if (($descriptor['kind'] ?? 'none') === 'none') {
+            if ($descriptor['kind'] === 'none') {
                 $descriptor = [];
             }
         } catch (\Throwable $exception) {
@@ -366,9 +366,6 @@ class ModuleRegistry
         return $this->credentialDescriptors[$cacheKey] = $descriptor;
     }
 
-    /**
-     * @return object|null
-     */
     private function moduleOf(string $type, string $name): ?object
     {
         return match (self::key($type)) {

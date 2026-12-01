@@ -25,8 +25,7 @@ final class ModuleChecker
     public function __construct(
         private readonly ModuleRegistry $registry,
         private readonly ModuleConfigSchema $schema,
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{checked: int, issues: array<string, list<string>>}
@@ -136,13 +135,7 @@ final class ModuleChecker
         if ($module instanceof ModuleConfigProviderInterface) {
             foreach (ConfigScope::cases() as $scope) {
                 try {
-                    $fields = $module->configSchema($scope->value);
-                    if (! is_array($fields)) {
-                        $issues[] = "configSchema({$scope->value}) did not return an array";
-
-                        continue;
-                    }
-                    $this->schema->normalize($fields, $scope);
+                    $this->schema->normalize($module->configSchema($scope->value), $scope);
                 } catch (Throwable $exception) {
                     $issues[] = "configSchema({$scope->value}): ".$exception->getMessage();
                 }
@@ -157,10 +150,7 @@ final class ModuleChecker
 
         if ($module instanceof ModuleCapabilitiesInterface) {
             try {
-                $capabilities = $module->capabilities();
-                if (! is_array($capabilities)) {
-                    $issues[] = 'capabilities() did not return an array';
-                }
+                $module->capabilities();
             } catch (Throwable $exception) {
                 $issues[] = 'capabilities: '.$exception::class;
             }
