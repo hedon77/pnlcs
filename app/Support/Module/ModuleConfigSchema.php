@@ -152,7 +152,8 @@ final class ModuleConfigSchema
             }
 
             $stored = $this->stored($existing, (string) $field['name']);
-            if ($field['secret'] && (! $present || $this->isBlank($value)) && ! $this->isBlank($stored)) {
+            $hasStored = ! $this->isBlank($stored);
+            if ($field['secret'] && (! $present || $this->isBlank($value)) && $hasStored) {
                 continue; // blank secret means "keep the stored value"
             }
 
@@ -165,8 +166,13 @@ final class ModuleConfigSchema
             if (in_array($field['type'], self::BOOL_TYPES, true)) {
                 // An unticked checkbox posts nothing; absence is a valid false.
             } elseif ($field['required'] && (! $present || $this->isBlank($value))) {
-                $rules[$key][] = 'required';
-                continue;
+                // A field the form did not carry may still be satisfied by the
+                // stored value; a field it did carry empty is a clearing attempt.
+                if ($present || ! $hasStored) {
+                    $rules[$key][] = 'required';
+
+                    continue;
+                }
             }
 
             if ($present || $field['required']) {

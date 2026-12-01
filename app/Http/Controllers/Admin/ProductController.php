@@ -14,6 +14,7 @@ use App\Models\Server;
 use App\Models\ServerGroup;
 use App\Models\Setting;
 use App\Models\TaxRule;
+use App\Services\Module\ModuleConfigService;
 use App\Services\Module\ModuleRegistry;
 use App\Support\ContentTranslations;
 use App\Support\UniqueSlug;
@@ -409,11 +410,22 @@ class ProductController extends Controller
     {
         $validated = $request->validate(\App\Services\ProductCreator::rules());
 
+        $moduleType = ($validated['type'] ?? '') === 'ssl'
+            ? ''
+            : strtolower((string) ($validated['server_type'] ?? ''));
+        $moduleConfig = app(ModuleConfigService::class);
+        $moduleErrors = $moduleConfig->validateProduct($moduleType, $request->all());
+        if ($moduleErrors !== []) {
+            return back()->withInput()->withErrors($moduleErrors);
+        }
+
         $product = app(\App\Services\ProductCreator::class)->create(
             $validated,
             (array) $request->input('pricing', []),
             $request->filled('package_name') ? (string) $request->input('package_name') : null,
         );
+
+        $moduleConfig->saveProductConfig($product, $moduleType, $request->all());
 
         ContentTranslations::save($product->translations(), (array) $request->input('translations', []), ['description']);
 
@@ -525,6 +537,15 @@ class ProductController extends Controller
         // value that hidden select still carries must not be kept.
         if (($validated['type'] ?? '') === 'ssl') {
             $validated['server_type'] = null;
+        }
+
+        $moduleType = ($validated['type'] ?? '') === 'ssl'
+            ? ''
+            : strtolower((string) ($validated['server_type'] ?? $product->server_type));
+        $moduleConfig = app(ModuleConfigService::class);
+        $moduleErrors = $moduleConfig->validateProduct($moduleType, $request->all(), $product);
+        if ($moduleErrors !== []) {
+            return back()->withInput()->withErrors($moduleErrors);
         }
 
         // The domain card: whether the order form offers a domain at all, and
@@ -667,6 +688,8 @@ class ProductController extends Controller
                 $product->update(['config_options' => $config]);
             }
         }
+
+        $moduleConfig->saveProductConfig($product->fresh(), $moduleType, $request->all());
 
         // Update pricing. Only a currency the form actually carried: the
         // product form edits the shop currency, and saving it must not reset a

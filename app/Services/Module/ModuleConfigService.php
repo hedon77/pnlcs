@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Module;
 
+use App\Models\Product;
 use App\Models\Server;
 use App\Support\Module\ModuleConfigSchema;
 use App\Support\Module\ModuleCredentialStore;
+use Illuminate\Support\Arr;
 
 /**
  * Connects a module's declarative configuration to the server form.
@@ -21,6 +23,100 @@ final class ModuleConfigService
         private readonly ModuleCredentialStore $store,
         private readonly ModuleConfigSchema $schema,
     ) {
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function productFields(string $type): array
+    {
+        return $this->registry->productConfigFields($type);
+    }
+
+    /**
+     * Validate the product form for a module that declares a product schema.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, string> field => error
+     */
+    public function validateProduct(string $type, array $input, ?Product $product = null): array
+    {
+        $fields = $this->productFields($type);
+        if ($fields === []) {
+            return [];
+        }
+
+        $existing = $product !== null ? $this->productValues($product, $type) : [];
+        $error = $this->schema->validate($fields, $input, 'module_config', $existing);
+
+        return $error === null ? [] : ['module_config' => $error];
+    }
+
+    /**
+     * The product values visible to a module: the namespaced bag first, with a
+     * fallback to the flat key of the same name for data written before the
+     * platform.
+     *
+     * @return array<string, mixed>
+     */
+    public function productValues(Product $product, string $type): array
+    {
+        $config = $this->productConfig($product);
+        $namespaced = is_array($config['modules'][$type] ?? null) ? $config['modules'][$type] : [];
+
+        foreach ($this->productFields($type) as $field) {
+            $name = (string) $field['name'];
+            if (array_key_exists($name, $namespaced)) {
+                continue;
+            }
+            if (array_key_exists($name, $config)) {
+                $namespaced[$name] = $config[$name];
+            } elseif (Arr::has($config, $name)) {
+                $namespaced[$name] = data_get($config, $name);
+            }
+        }
+
+        return $namespaced;
+    }
+
+    /**
+     * Persist the declared product fields under config_options.modules.<type>.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public function saveProductConfig(Product $product, string $type, array $input): void
+    {
+        $fields = $this->productFields($type);
+        if ($fields === []) {
+            return;
+        }
+
+        $config = $this->productConfig($product);
+        $existing = $this->productValues($product, $type);
+        $posted = is_array($input['module_config'] ?? null) ? $input['module_config'] : [];
+
+        $values = array_replace($existing, $this->schema->extract($fields, $posted, $existing, true));
+
+        $modules = is_array($config['modules'] ?? null) ? $config['modules'] : [];
+        $modules[$type] = $values;
+        $config['modules'] = $modules;
+
+        $product->update(['config_options' => $config]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function productConfig(Product $product): array
+    {
+        $config = $product->config_options;
+
+        if (is_string($config)) {
+            $decoded = json_decode($config, true);
+            $config = is_array($decoded) ? $decoded : [];
+        }
+
+        return is_array($config) ? $config : [];
     }
 
     /**
