@@ -10,7 +10,8 @@ class ModuleQueue extends Model
 
     protected $fillable = [
         'service_id', 'action', 'status', 'attempts', 'max_attempts',
-        'next_attempt_at', 'last_error', 'payload', 'completed_at',
+        'next_attempt_at', 'last_error', 'error_code', 'payload', 'completed_at',
+        'locked_until', 'locked_by',
     ];
 
     protected function casts(): array
@@ -19,6 +20,7 @@ class ModuleQueue extends Model
             'payload'         => 'array',
             'next_attempt_at' => 'datetime',
             'completed_at'    => 'datetime',
+            'locked_until'    => 'datetime',
         ];
     }
 
