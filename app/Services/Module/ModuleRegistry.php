@@ -349,6 +349,11 @@ class ModuleRegistry
 
         try {
             $descriptor = ModuleCredential::normalize($module->credentialRequirement());
+            // "none" means the module declares no platform credential and the
+            // legacy map still applies; an empty array is that signal.
+            if (($descriptor['kind'] ?? 'none') === 'none') {
+                $descriptor = [];
+            }
         } catch (\Throwable $exception) {
             Log::warning('Module credential declaration is invalid', [
                 'module' => self::key($name),

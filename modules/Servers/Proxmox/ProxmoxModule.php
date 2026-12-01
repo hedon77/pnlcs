@@ -2,6 +2,8 @@
 
 namespace Modules\Servers\Proxmox;
 
+use App\Contracts\ModuleConfigProviderInterface;
+use App\Contracts\ModuleValidationInterface;
 use App\Models\Server;
 use App\Models\Service;
 use Illuminate\Support\Facades\Cache;
@@ -18,7 +20,7 @@ use Modules\Servers\AbstractServerModule;
  * stale VM id in the billing records can never touch a guest the operator runs
  * for other reasons.
  */
-class ProxmoxModule extends AbstractServerModule
+class ProxmoxModule extends AbstractServerModule implements ModuleConfigProviderInterface, ModuleValidationInterface
 {
     use Concerns\ManagesBackups;
     use Concerns\ManagesSnapshots;
@@ -41,6 +43,91 @@ class ProxmoxModule extends AbstractServerModule
             ['name' => 'access_hash', 'label' => 'API token secret', 'type' => 'password'],
             ['name' => 'password', 'label' => 'Password (only without a token)', 'type' => 'password'],
         ];
+    }
+
+    /**
+     * Platform schema: the settings the server form used to hardcode.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function configSchema(string $scope): array
+    {
+        if (strtolower(trim($scope)) !== 'server') {
+            return [];
+        }
+
+        return [
+            ['name' => 'node', 'label' => __('proxmox.admin.node'), 'type' => 'text', 'description' => __('proxmox.admin.node_hint')],
+            ['name' => 'pool', 'label' => __('proxmox.admin.pool'), 'type' => 'text', 'description' => __('proxmox.admin.pool_hint')],
+            ['name' => 'vmid_min', 'label' => __('proxmox.admin.vmid_min'), 'type' => 'int'],
+            ['name' => 'vmid_max', 'label' => __('proxmox.admin.vmid_max'), 'type' => 'int', 'description' => __('proxmox.admin.vmid_hint')],
+            ['name' => 'backup_storage', 'label' => __('proxmox.admin.backup_storage'), 'type' => 'text', 'description' => __('proxmox.admin.backup_storage_hint')],
+            ['name' => 'capacity_alert', 'label' => __('proxmox.capacity.alert'), 'type' => 'int', 'rules' => ['min:0', 'max:1000'], 'description' => __('proxmox.capacity.alert_hint')],
+            ['name' => 'ci_vendor', 'label' => __('proxmox.admin.ci_vendor'), 'type' => 'text', 'description' => __('proxmox.admin.ci_vendor_hint')],
+            ['name' => 'ipv4_pool', 'label' => __('proxmox.admin.ipv4_pool'), 'type' => 'textarea', 'description' => __('proxmox.admin.ipv4_pool_hint')],
+            ['name' => 'verify_tls', 'label' => __('proxmox.admin.verify_tls'), 'type' => 'bool'],
+        ];
+    }
+
+    /**
+     * Proxmox keeps its credentials in the standard server columns.
+     *
+     * @return array<string, mixed>
+     */
+    public function credentialRequirement(): array
+    {
+        return ['kind' => 'none', 'required' => false, 'fields' => []];
+    }
+
+    /**
+     * Cross-field rules the schema cannot express on one field at a time.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  array<string, mixed>  $existing
+     * @return array<string, string>
+     */
+    public function validateConfig(string $scope, array $values, array $existing = []): array
+    {
+        if (strtolower(trim($scope)) !== 'server') {
+            return [];
+        }
+
+        $name = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/';
+        $node = trim((string) ($values['node'] ?? ''));
+        $pool = trim((string) ($values['pool'] ?? ''));
+        $min = (int) ($values['vmid_min'] ?? 0);
+        $max = (int) ($values['vmid_max'] ?? 0);
+        $ipv4 = trim(str_replace("\r\n", "\n", (string) ($values['ipv4_pool'] ?? '')));
+        $vendor = trim((string) ($values['ci_vendor'] ?? ''));
+        $backupStorage = trim((string) ($values['backup_storage'] ?? ''));
+
+        $errors = [];
+
+        if ($backupStorage !== '' && ! preg_match($name, $backupStorage)) {
+            $errors['backup_storage'] = __('proxmox.admin.backup_storage_invalid');
+        }
+        if ($vendor !== '' && ! preg_match('#^[A-Za-z0-9][A-Za-z0-9._-]*:snippets/[A-Za-z0-9._/-]+$#', $vendor)) {
+            $errors['ci_vendor'] = __('proxmox.admin.ci_vendor_invalid');
+        }
+        if ($node !== '' && ! preg_match($name, $node)) {
+            $errors['node'] = __('proxmox.admin.node_invalid');
+        }
+        if ($pool !== '' && ! preg_match($name, $pool)) {
+            $errors['pool'] = __('proxmox.admin.pool_invalid');
+        }
+        if ($min !== 0 && ($min < 100 || $min > 999999999)) {
+            $errors['vmid_min'] = __('proxmox.admin.vmid_invalid');
+        }
+        if ($max !== 0 && ($min === 0 || $max < $min)) {
+            $errors['vmid_max'] = __('proxmox.admin.vmid_invalid');
+        }
+        try {
+            Ipv4Pool::ranges($ipv4);
+        } catch (\InvalidArgumentException $exception) {
+            $errors['ipv4_pool'] = __('proxmox.error.pool_invalid', ['line' => $exception->getMessage()]);
+        }
+
+        return $errors;
     }
 
     public function client(Server $server): ProxmoxClient

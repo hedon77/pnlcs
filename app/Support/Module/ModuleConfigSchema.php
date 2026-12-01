@@ -176,6 +176,12 @@ final class ModuleConfigSchema
             }
 
             if ($present || $field['required']) {
+                // An optional field left empty is a request to clear it, not a
+                // value that must satisfy the field's type rules.
+                if (! $field['required'] && $this->isBlank($value)) {
+                    continue;
+                }
+
                 foreach ($this->typeRules($field) as $rule) {
                     $rules[$key][] = $rule;
                 }

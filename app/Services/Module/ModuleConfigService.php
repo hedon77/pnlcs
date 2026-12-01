@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Module;
 
+use App\Contracts\ModuleValidationInterface;
 use App\Models\Product;
 use App\Models\Server;
 use App\Support\Module\ModuleConfigSchema;
@@ -48,8 +49,20 @@ final class ModuleConfigService
 
         $existing = $product !== null ? $this->productValues($product, $type) : [];
         $error = $this->schema->validate($fields, $input, 'module_config', $existing);
+        if ($error !== null) {
+            return ['module_config' => $error];
+        }
 
-        return $error === null ? [] : ['module_config' => $error];
+        $module = $this->registry->getServerModule($type);
+        if ($module instanceof ModuleValidationInterface) {
+            $posted = is_array($input['module_config'] ?? null) ? $input['module_config'] : [];
+            $extra = $module->validateConfig('product', $posted, $existing);
+            if ($extra !== []) {
+                return ['module_config' => (string) reset($extra)];
+            }
+        }
+
+        return [];
     }
 
     /**
@@ -151,6 +164,16 @@ final class ModuleConfigService
             $error = $this->schema->validate($fields, $input, 'settings', $existingSettings);
             if ($error !== null) {
                 $errors['settings'] = $error;
+            }
+        }
+
+        $module = $this->registry->getServerModule($type);
+        if ($module instanceof ModuleValidationInterface) {
+            $posted = is_array($input['settings'] ?? null) ? $input['settings'] : [];
+            $existingSettings = is_array($existing?->settings) ? $existing->settings : [];
+            $extra = $module->validateConfig('server', $posted, $existingSettings);
+            if ($extra !== []) {
+                $errors['settings'] = (string) reset($extra);
             }
         }
 
