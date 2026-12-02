@@ -128,9 +128,6 @@
                     <div class="form-group" data-role="hash-group"><label class="form-label" data-role="hash-label">{{ __('admin.servers.access_hash') }}</label><textarea name="access_hash" rows="2" class="form-control" data-role="hash" placeholder=""></textarea></div>
                     <div class="form-group"><label class="form-label">{{ __('admin.servers.max_accounts') }}</label><input type="number" name="max_accounts" value="500" min="0" class="form-control"></div>
                 </div>
-                <div data-role="pnl-group" style="display:none;margin-top:15px;">
-                    <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="settings[verify_tls]" value="1" disabled> {{ __('admin.servers.verify_tls') }}</label>
-                </div>
                 @foreach($serverTypes as $typeKey => $typeLabel)
                     @php($moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey))
                     @php($moduleDescriptor = app(\App\Services\Module\ModuleRegistry::class)->serverCredentialDescriptor($typeKey))
@@ -194,9 +191,6 @@
                     <div class="form-group"><label class="form-label" data-role="edit-password-label"><span data-role="edit-password-name">{{ __('common.form.new_password') }}</span> <small style="color:#999;">{{ __('admin.servers.keep_password') }}</small></label><input type="password" name="password" class="form-control" placeholder="{{ __('admin.servers.keep_secret') }}"></div>
                     <div class="form-group" data-role="edit-hash-group"><label class="form-label" data-role="edit-hash-label">{{ __('admin.servers.access_hash') }}</label><textarea name="access_hash" rows="2" class="form-control" placeholder="{{ __('admin.servers.keep_secret') }}"></textarea></div>
                     <div class="form-group"><label class="form-label">{{ __('admin.servers.max_accounts') }}</label><input type="number" id="edit-max-accounts" name="max_accounts" min="0" class="form-control"></div>
-                </div>
-                <div data-role="edit-pnl-group" style="display:none;margin-top:15px;">
-                    <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="settings[verify_tls]" value="1" id="edit-pnl-verify-tls" disabled> {{ __('admin.servers.verify_tls') }}</label>
                 </div>
                 @foreach($serverTypes as $typeKey => $typeLabel)
                     @php($moduleFields = app(\App\Services\Module\ModuleRegistry::class)->serverConfigFields($typeKey))
@@ -324,14 +318,6 @@ function serverTypeTuning(selectEl, prefix) {
     const ns = q('ns-group');
     if (ns) { ns.style.display = t.nameservers === false ? 'none' : ''; }
 
-    // Panelica: whether its TLS certificate is checked (off by default).
-    const pnl = q('pnl-group');
-    if (pnl) {
-        const isPanelica = selectEl.value === 'panelica';
-        pnl.style.display = isPanelica ? '' : 'none';
-        pnl.querySelectorAll('input').forEach(function (el) { el.disabled = !isPanelica; });
-    }
-
     // Platform modules: show only the declared block for the chosen type.
     modal.querySelectorAll('[data-module-fields]').forEach(function (block) {
         const on = block.dataset.moduleFields === selectEl.value;
@@ -405,7 +391,6 @@ function fillModuleFields(modal, type, settings) {
 
 function editServer(id, name, hostname, ip, type, port, username, maxAccounts, ns1, ns2, active, settings) {
     settings = settings || {};
-    document.getElementById('edit-pnl-verify-tls').checked = !!settings.verify_tls;
     document.getElementById('edit-name').value = name || '';
     document.getElementById('edit-hostname').value = hostname || '';
     document.getElementById('edit-ip').value = ip || '';
