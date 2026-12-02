@@ -15,7 +15,8 @@ path; each migration is a reviewable change of its own:
 | a private consumer module (not in this repository) | manifest | platform | server + product schemas |
 | proxmox | core | platform | server settings and product card on the module |
 | panelica | core | platform | server TLS switch and product card on the module |
-| cpanel, plesk, directadmin, hestiacp, aapanel, vultr, custom, panelicalicense | core | legacy | their surface is the standard credential fields |
+| hestiacp | core | platform | standard credential fields, declared on the platform |
+| cpanel, plesk, directadmin, aapanel, vultr, custom, panelicalicense | core | legacy | their surface is the standard credential fields |
 | gateways, registrars, ssl | core | legacy | separate scopes, later waves |
 
 `getConfigFields()` on several built-ins lists fields the server form never
