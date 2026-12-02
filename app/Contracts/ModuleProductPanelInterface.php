@@ -21,6 +21,14 @@ interface ModuleProductPanelInterface
     public function productPanel(Product $product): ?Htmlable;
 
     /**
+     * Whether this panel belongs to the given server type.
+     *
+     * A panel is not always tied to exactly one type: the Panelica resource
+     * card is also shown for products without a module and for Custom.
+     */
+    public function productPanelAppliesTo(string $serverType): bool;
+
+    /**
      * @param  array<string, mixed>  $input
      * @return array<string, string> field => error message
      */

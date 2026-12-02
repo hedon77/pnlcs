@@ -76,6 +76,11 @@ class ProxmoxModule extends AbstractServerModule implements ModuleConfigProvider
     /**
      * The product card lives in the module, not in the core.
      */
+    public function productPanelAppliesTo(string $serverType): bool
+    {
+        return strtolower(trim($serverType)) === 'proxmox';
+    }
+
     public function productPanel(Product $product): ?Htmlable
     {
         $config = $product->config_options;
