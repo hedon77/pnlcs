@@ -165,7 +165,9 @@
             </div>
         @endif
     @endforeach
-    @include('admin.products.partials.proxmox')
+    @foreach(($moduleProductPanels ?? []) as $moduleProductPanel)
+        {!! $moduleProductPanel !!}
+    @endforeach
     <div class="card" data-module-card="panelica" style="margin-bottom:15px;">
         <div class="card-header"><strong>{{ __('admin.products.panelica_resources') }}</strong> <span style="font-size:11px;color:#888;">&mdash; {{ __('admin.products.panelica_resources_hint') }}</span></div>
         <div class="card-body">

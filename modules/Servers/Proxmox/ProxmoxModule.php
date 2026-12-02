@@ -3,11 +3,15 @@
 namespace Modules\Servers\Proxmox;
 
 use App\Contracts\ModuleConfigProviderInterface;
+use App\Contracts\ModuleProductPanelInterface;
 use App\Contracts\ModuleValidationInterface;
+use App\Models\Product;
 use App\Models\Server;
 use App\Models\Service;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Modules\Servers\AbstractServerModule;
 
@@ -20,7 +24,7 @@ use Modules\Servers\AbstractServerModule;
  * stale VM id in the billing records can never touch a guest the operator runs
  * for other reasons.
  */
-class ProxmoxModule extends AbstractServerModule implements ModuleConfigProviderInterface, ModuleValidationInterface
+class ProxmoxModule extends AbstractServerModule implements ModuleConfigProviderInterface, ModuleValidationInterface, ModuleProductPanelInterface
 {
     use Concerns\ManagesBackups;
     use Concerns\ManagesSnapshots;
@@ -66,6 +70,139 @@ class ProxmoxModule extends AbstractServerModule implements ModuleConfigProvider
             ['name' => 'ci_vendor', 'label' => __('proxmox.admin.ci_vendor'), 'type' => 'text', 'description' => __('proxmox.admin.ci_vendor_hint')],
             ['name' => 'ipv4_pool', 'label' => __('proxmox.admin.ipv4_pool'), 'type' => 'textarea', 'description' => __('proxmox.admin.ipv4_pool_hint')],
             ['name' => 'verify_tls', 'label' => __('proxmox.admin.verify_tls'), 'type' => 'bool'],
+        ];
+    }
+
+    /**
+     * The product card lives in the module, not in the core.
+     */
+    public function productPanel(Product $product): ?Htmlable
+    {
+        $config = $product->config_options;
+        if (is_string($config)) {
+            $config = json_decode($config, true);
+        }
+
+        return view()->file(__DIR__.'/resources/views/product-panel.blade.php', [
+            'product' => $product,
+            'cfg' => is_array($config) ? $config : [],
+            'proxmoxServers' => Server::query()
+                ->where('type', 'proxmox')
+                ->orderByDesc('active')
+                ->orderBy('name')
+                ->get(['id', 'name', 'active']),
+            'pveOrderOptions' => ProxmoxOrderOptions::linked($product),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, string>
+     */
+    public function validateProductPanel(array $input, ?Product $product = null): array
+    {
+        $validator = Validator::make($input, [
+            'pve_type' => 'required|in:qemu,lxc',
+            'pve_node' => ['nullable', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
+            'pve_template' => 'nullable|integer|min:100',
+            'pve_ostemplate' => 'nullable|string|max:255',
+            'pve_iso' => 'nullable|string|max:255',
+            'pve_storage' => ['required', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
+            'pve_bridge' => ['required', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
+            'pve_vlan' => 'nullable|integer|min:0|max:4094',
+            'pve_rate' => 'nullable|numeric|min:0|max:100000',
+            'pve_cores' => 'required|integer|min:1|max:512',
+            'pve_sockets' => 'nullable|integer|min:1|max:8',
+            'pve_cpulimit' => 'nullable|numeric|min:0|max:512',
+            'pve_memory' => 'required|integer|min:64',
+            'pve_swap' => 'nullable|integer|min:0',
+            'pve_disk' => 'required|integer|min:1',
+            'pve_bandwidth' => 'nullable|integer|min:0',
+            'pve_snapshots' => 'nullable|integer|min:0|max:50',
+            'pve_backups' => 'nullable|integer|min:0|max:100',
+            'pve_ipv4' => 'required|in:dhcp,pool',
+            'pve_ipv6' => 'nullable|in:none,auto',
+            'pve_ciuser' => ['nullable', 'regex:/^[a-z_][a-z0-9_-]{0,31}$/'],
+            'pve_nameserver' => 'nullable|string|max:255',
+            'pve_os_choices' => 'nullable|array',
+            'pve_os_choices.*' => 'string|max:255',
+        ]);
+
+        $errors = [];
+        foreach ($validator->errors()->toArray() as $field => $messages) {
+            $errors[$field] = (string) reset($messages);
+        }
+        if ($errors !== []) {
+            return $errors;
+        }
+
+        $type = (string) ($input['pve_type'] ?? '');
+        if ($type === 'lxc' && trim((string) ($input['pve_ostemplate'] ?? '')) === '') {
+            $errors['pve_ostemplate'] = __('proxmox.error.no_ostemplate');
+        }
+        if ($type === 'qemu'
+            && trim((string) ($input['pve_template'] ?? '')) === ''
+            && trim((string) ($input['pve_iso'] ?? '')) === '') {
+            $errors['pve_template'] = __('proxmox.error.no_template');
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function saveProductPanel(Product $product, array $input): void
+    {
+        $config = $product->config_options;
+        if (is_string($config)) {
+            $config = json_decode($config, true);
+        }
+        $config = is_array($config) ? $config : [];
+
+        $product->update([
+            'config_options' => array_merge($config, $this->productConfigFromInput($input)),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function productConfigFromInput(array $input): array
+    {
+        $names = (array) ($input['pve_os_names'] ?? []);
+
+        return [
+            'pve_type' => (string) $input['pve_type'],
+            'pve_node' => (string) ($input['pve_node'] ?? ''),
+            'pve_template' => (string) ($input['pve_template'] ?? ''),
+            'pve_ostemplate' => (string) ($input['pve_ostemplate'] ?? ''),
+            'pve_iso' => (string) ($input['pve_iso'] ?? ''),
+            'pve_storage' => (string) $input['pve_storage'],
+            'pve_bridge' => (string) $input['pve_bridge'],
+            'pve_vlan' => (int) ($input['pve_vlan'] ?? 0),
+            'pve_rate' => (float) ($input['pve_rate'] ?? 0),
+            'pve_firewall' => filter_var($input['pve_firewall'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0,
+            'pve_cores' => (int) $input['pve_cores'],
+            'pve_sockets' => (int) ($input['pve_sockets'] ?? 1),
+            'pve_cpulimit' => (float) ($input['pve_cpulimit'] ?? 0),
+            'pve_memory' => (int) $input['pve_memory'],
+            'pve_swap' => (int) ($input['pve_swap'] ?? 512),
+            'pve_disk' => (int) $input['pve_disk'],
+            'pve_bandwidth' => (int) ($input['pve_bandwidth'] ?? 0),
+            'pve_snapshots' => (int) ($input['pve_snapshots'] ?? 0),
+            'pve_backups' => (int) ($input['pve_backups'] ?? 0),
+            'pve_ipv4' => (string) $input['pve_ipv4'],
+            'pve_ipv6' => (string) ($input['pve_ipv6'] ?? 'none'),
+            'pve_nesting' => filter_var($input['pve_nesting'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0,
+            'pve_protection' => filter_var($input['pve_protection'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0,
+            'pve_ciuser' => (string) (($input['pve_ciuser'] ?? '') ?: 'root'),
+            'pve_ciupgrade' => filter_var($input['pve_ciupgrade'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0,
+            'pve_nameserver' => (string) ($input['pve_nameserver'] ?? ''),
+            'pve_os_choices' => collect($input['pve_os_choices'] ?? [])
+                ->map(fn ($id) => ['id' => (string) $id, 'name' => trim((string) ($names[$id] ?? '')) ?: ProxmoxPlan::imageName((string) $id)])
+                ->values()->all(),
         ];
     }
 
