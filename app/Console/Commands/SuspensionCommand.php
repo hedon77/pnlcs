@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Enums\ServiceStatus;
-use App\Events\ServiceSuspended;
 use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\Service;
@@ -91,6 +90,7 @@ class SuspensionCommand extends Command
 
         $suspended = 0;
         $exempt = 0;
+        $withoutModule = 0;
         $failed = 0;
 
         foreach ($services as $service) {
@@ -113,6 +113,20 @@ class SuspensionCommand extends Command
                 continue;
             }
 
+            // A service with no module has nothing that can be switched off.
+            // Periodic invoices do not always belong to a managed service -
+            // support retainers, licences and similar charges are billed this
+            // way too. Leave the service active and let payment reminders
+            // pursue the debt; marking it suspended would tell the customer
+            // that a service they still receive has been taken away.
+            $module = $service->server_id ? $provisioning->resolveModule($service) : null;
+
+            if (! $module) {
+                $withoutModule++;
+
+                continue;
+            }
+
             if ($this->option('dry-run')) {
                 $this->line("would suspend service #{$service->id} ({$service->domain})");
 
@@ -125,33 +139,17 @@ class SuspensionCommand extends Command
             // The server itself is the test, not the module: a product can name
             // a module while this service was never put on a server, and the
             // module would then pick one by itself and stamp it on the service.
-            if ($service->server_id && $provisioning->resolveModule($service)) {
-                $result = $provisioning->suspendAccount($service, 'Overdue Invoice - Automatic Suspension');
-                if ($result['success'] ?? false) {
-                    $suspended++;
-                } else {
-                    // suspendAccount already queued a retry and logged details.
-                    $failed++;
-                    Log::warning("Auto-suspend failed for service #{$service->id}: ".($result['message'] ?? 'unknown'));
-                }
-
-                continue;
+            $result = $provisioning->suspendAccount($service, 'Overdue Invoice - Automatic Suspension');
+            if ($result['success'] ?? false) {
+                $suspended++;
+            } else {
+                // suspendAccount already queued a retry and logged details.
+                $failed++;
+                Log::warning("Auto-suspend failed for service #{$service->id}: ".($result['message'] ?? 'unknown'));
             }
-
-            // No server module (e.g. a manual or non-hosting product): there is
-            // nothing remote to suspend, so record the local state only.
-            $service->update([
-                'status' => ServiceStatus::Suspended->value,
-                'suspension_date' => now(),
-                'suspension_reason' => 'Overdue Invoice - Automatic Suspension',
-            ]);
-            // As suspendAccount does for a server: the customer is told and
-            // the ServiceSuspended hook runs, so an addon can act on it.
-            event(new ServiceSuspended($service, 'Overdue Invoice - Automatic Suspension'));
-            $suspended++;
         }
 
-        $this->info("Suspended {$suspended} services ({$exempt} exempt, {$failed} failed and queued for retry).");
+        $this->info("Suspended {$suspended} services ({$exempt} exempt, {$withoutModule} without a server module, {$failed} failed and queued for retry).");
 
         return Command::SUCCESS;
     }

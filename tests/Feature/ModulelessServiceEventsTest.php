@@ -9,10 +9,12 @@ use App\Models\CancellationRequest;
 use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Product;
+use App\Models\Server;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Services\OrderService;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
 /*
@@ -78,7 +80,7 @@ test('a certificate waiting for its CSR is not welcomed as ready', function () {
     Event::assertNotDispatched(ServiceActivated::class);
 });
 
-test('suspending it for an overdue invoice raises ServiceSuspended', function () {
+test('auto-suspend leaves a moduleless service active and raises no suspension event', function () {
     Setting::set('AutoSuspensionDays', '3');
     $service = mlService();
     Invoice::factory()->create(['client_id' => $service->client_id, 'status' => 'overdue', 'due_date' => now()->subDays(20), 'total' => 49]);
@@ -86,8 +88,8 @@ test('suspending it for an overdue invoice raises ServiceSuspended', function ()
     Event::fake([ServiceSuspended::class]);
     $this->artisan('pnlcs:auto-suspend')->assertSuccessful();
 
-    expect($service->fresh()->status)->toBe('suspended');
-    Event::assertDispatched(ServiceSuspended::class, fn ($e) => $e->service->id === $service->id);
+    expect($service->fresh()->status)->toBe('active');
+    Event::assertNotDispatched(ServiceSuspended::class);
 });
 
 test('ending it raises ServiceTerminated', function () {
@@ -116,8 +118,8 @@ test('a cancellation raises ServiceTerminated once and the customer gets one mai
 
 test('a cancellation on a server sends the customer one mail, not two', function () {
     Mail::fake();
-    \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['success' => true], 200)]);
-    $server = \App\Models\Server::factory()->create(['type' => 'panelica', 'hostname' => 'srv.test', 'active' => true]);
+    Http::fake(['*' => Http::response(['success' => true], 200)]);
+    $server = Server::factory()->create(['type' => 'panelica', 'hostname' => 'srv.test', 'active' => true]);
     $product = Product::factory()->create(['server_type' => 'panelica']);
     $service = Service::factory()->create([
         'client_id' => Client::factory()->create()->id, 'product_id' => $product->id, 'server_id' => $server->id,

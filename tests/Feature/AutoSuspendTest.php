@@ -1,5 +1,8 @@
 <?php
 
+use App\Events\ServiceSuspended;
+use App\Mail\PaymentReminderMail;
+use App\Mail\ServiceSuspensionMail;
 use App\Models\Client;
 use App\Models\ClientGroup;
 use App\Models\Invoice;
@@ -9,7 +12,10 @@ use App\Models\Product;
 use App\Models\ProductGroup;
 use App\Models\Server;
 use App\Models\Service;
+use App\Models\Setting;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 
 /**
  * pnlcs:auto-suspend used to flip the local status only: it never called the
@@ -110,7 +116,10 @@ test('a service with an override date is skipped', function () {
     expect($service->fresh()->status)->toBe('active');
 });
 
-test('services without a server module are still marked suspended locally', function () {
+test('services without a server module stay active and only get payment reminders', function () {
+    Mail::fake();
+    Event::fake([ServiceSuspended::class]);
+
     $client = Client::factory()->create();
     $product = Product::factory()->create([
         'group_id' => ProductGroup::factory()->create()->id,
@@ -132,7 +141,12 @@ test('services without a server module are still marked suspended locally', func
 
     $this->artisan('pnlcs:auto-suspend')->assertSuccessful();
 
-    expect($service->fresh()->status)->toBe('suspended');
+    expect($service->fresh()->status)->toBe('active');
+    Event::assertNotDispatched(ServiceSuspended::class);
+    Mail::assertNotQueued(ServiceSuspensionMail::class);
+
+    $this->artisan('pnlcs:payment-reminders')->assertSuccessful();
+    Mail::assertQueued(PaymentReminderMail::class, fn ($mail) => $mail->invoice->is($invoice));
 });
 
 test('a service inside the grace period is not suspended yet', function () {
@@ -192,7 +206,7 @@ test('an overdue service that was never provisioned is not sent to somebody else
     Http::assertNothingSent();
 
     expect($service->fresh()->server_id)->toBeNull()
-        ->and(strtolower($service->fresh()->status))->toBe('suspended');
+        ->and(strtolower($service->fresh()->status))->toBe('active');
 });
 
 // ---------------------------------------------------------------------------
@@ -243,7 +257,7 @@ test('the grace period comes from the AutoSuspensionDays setting', function () {
     Http::fake(['*' => Http::response(['success' => true], 200)]);
     // Invoice in overdueService() is 10 days overdue; a 15-day grace must
     // protect it where the default 3 would not.
-    \App\Models\Setting::set('AutoSuspensionDays', '15');
+    Setting::set('AutoSuspensionDays', '15');
     $service = overdueService();
 
     $this->artisan('pnlcs:auto-suspend')->assertSuccessful();
